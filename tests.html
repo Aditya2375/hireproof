@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HireProof: the checks, tested</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="assets/site.css">
+<style>
+  .test-wrap { max-width: 900px; margin: 0 auto; padding: 48px 24px 80px; }
+  .test-list { list-style: none; margin: 24px 0; padding: 0; border-top: 1px solid var(--rule); }
+  .test-list li { display: grid; grid-template-columns: 22px 1fr; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--rule); font-size: 14px; }
+  .mark { font-family: var(--mono); font-size: 12px; }
+  .ok .mark { color: var(--pass); }
+  .bad .mark { color: var(--fail); }
+  .why { display: block; font-family: var(--mono); font-size: 12px; color: var(--fail); margin-top: 4px; }
+  .summary { font-family: var(--serif); font-size: 26px; margin: 18px 0; }
+</style>
+</head>
+<body>
+<main class="test-wrap">
+  <p class="eyebrow">HireProof <span aria-hidden="true">·</span> checks.js</p>
+  <h1 class="verdict-title" style="max-width:none">Every rule, against a case that should trip it</h1>
+  <p class="lede" style="max-width:70ch">These run in the browser on the same file the page uses. No network, no fixtures from the internet: each case is a letter or a record written out by hand.</p>
+  <p class="summary" id="summary">Running…</p>
+  <ul class="test-list" id="list"></ul>
+  <p class="source-note">Open this page from the repository root, next to index.html.</p>
+</main>
+<script src="assets/checks.js"></script>
+<script>
+(function () {
+  'use strict';
+  var HP = window.HP;
+  var list = document.getElementById('list');
+  var summary = document.getElementById('summary');
+  var passed = 0, failed = 0;
+
+  function test(name, fn) {
+    var li = document.createElement('li');
+    li.className = 'ok';
+    var mark = document.createElement('span');
+    mark.className = 'mark';
+    mark.textContent = 'ok';
+    var body = document.createElement('span');
+    body.textContent = name;
+    li.appendChild(mark);
+    li.appendChild(body);
+    try {
+      fn();
+      passed++;
+    } catch (e) {
+      failed++;
+      li.className = 'bad';
+      mark.textContent = 'fail';
+      var why = document.createElement('span');
+      why.className = 'why';
+      why.textContent = e && e.message ? e.message : String(e);
+      body.appendChild(why);
+    }
+    list.appendChild(li);
+  }
+
+  function eq(actual, expected, what) {
+    var a = JSON.stringify(actual), b = JSON.stringify(expected);
+    if (a !== b) throw new Error((what || 'value') + ': expected ' + b + ', got ' + a);
+  }
+  function ok(value, what) { if (!value) throw new Error(what || 'expected truthy'); }
+  function includes(haystack, needle, what) {
+    var found = (haystack || []).some(function (v) { return String(v).indexOf(needle) !== -1; });
+    if (!found) throw new Error((what || 'list') + ' should contain "' + needle + '": ' + JSON.stringify(haystack));
+  }
+
+  /* --- CIN --- */
+  test('a well-formed CIN decodes into its six segments', function () {
+    var c = HP.parseCIN('L85110KA1981PLC013115');
+    ok(c.valid, 'expected valid');
+    eq(c.stateCode, 'KA', 'state');
+    eq(c.year, 1981, 'year');
+    eq(c.ownership, 'PLC', 'ownership');
+    eq(c.listed, true, 'listed');
+  });
+  test('a CIN with a state code that does not exist is invalid', function () {
+    var c = HP.parseCIN('U74999ZZ2019PTC123456');
+    eq(c.valid, false);
+    includes(c.errors, 'state code', 'errors');
+  });
+  test('a CIN one character short is invalid', function () {
+    eq(HP.parseCIN('L85110KA1981PLC01311').valid, false);
+  });
+  test('a CIN with a year in the future is invalid', function () {
+    includes(HP.parseCIN('U74999MH2099PTC123456').errors, 'not a possible year');
+  });
+  test('an LLPIN is three letters, a hyphen and four digits', function () {
+    ok(HP.parseLLPIN('AAB-1234').valid);
+    eq(HP.parseLLPIN('AAB1234').valid, false);
+  });
+
+  /* --- GSTIN --- */
+  test('a GSTIN with a correct check digit passes', function () {
+    var g = HP.parseGSTIN('27AAPFU0939F1ZV');
+    ok(g.valid, JSON.stringify(g.errors));
+    eq(g.stateName, 'Maharashtra');
+    eq(g.pan, 'AAPFU0939F');
+  });
+  test('a GSTIN with a broken check digit fails', function () {
+    var g = HP.parseGSTIN('27AAPFU0939F1Z5');
+    eq(g.valid, false);
+    includes(g.errors, 'check digit');
+  });
+  test('a PAN inside a GSTIN is not counted twice', function () {
+    var x = HP.extract('GSTIN 27AAPFU0939F1ZV for the company.');
+    eq(x.gstins.length, 1);
+    eq(x.pans.length, 0);
+  });
+
+  /* --- strings --- */
+  test('edit distance counts what it should', function () {
+    eq(HP.levenshtein('infosys', 'infosys'), 0);
+    eq(HP.levenshtein('infosys', 'infosy5'), 1);
+    eq(HP.levenshtein('infosys', 'infosyscareers'), 7);
+  });
+  test('the registrable label skips a two-level ending', function () {
+    eq(HP.registrableLabel('careers@x.co.in'.split('@')[1]), 'x');
+    eq(HP.registrableLabel('www.infosys.com'), 'infosys');
+  });
+  test('the company root drops the legal form', function () {
+    eq(HP.rootOfCompany('Infosys Limited'), 'infosys');
+    eq(HP.rootOfCompany('Aarav Talent Partners Pvt Ltd'), 'aaravtalentpartners');
+  });
+
+  /* --- extraction --- */
+  var LETTER = [
+    'Infosys Limited',
+    'CIN: L85110KA1981PLC013115',
+    'GSTIN: 27AAPFU0939F1ZV',
+    'Registered office: Bengaluru, Karnataka',
+    '15 January 2027',
+    'A refundable training deposit of Rs 4,500 is payable to hr.infosys@ybl.',
+    'Write to careers@infosyscareers.com or see www.infosys.com.',
+    'The company has been operating since 1999.'
+  ].join('\n');
+
+  test('extraction finds the registration numbers', function () {
+    var x = HP.extract(LETTER);
+    includes(x.cins, 'L85110KA1981PLC013115', 'cins');
+    includes(x.gstins, '27AAPFU0939F1ZV', 'gstins');
+  });
+  test('extraction reads a UPI handle as a handle, not an email', function () {
+    var x = HP.extract(LETTER);
+    includes(x.upiHandles, 'hr.infosys@ybl', 'handles');
+    eq(x.emails.length, 1);
+    eq(x.emails[0], 'careers@infosyscareers.com');
+  });
+  test('extraction quotes the payment ask without swallowing the letter', function () {
+    var x = HP.extract(LETTER);
+    ok(x.feeAsks.length >= 1, 'expected a quoted fee ask');
+    includes(x.feeAsks, 'training deposit', 'fee quotes');
+    ok(x.feeAsks[0].length < 200, 'quote is too long');
+  });
+  test('extraction finds the company name and not the greeting', function () {
+    eq(HP.extract('Dear Candidate,\n\nInfosys Limited is hiring.').companyName, 'Infosys Limited');
+  });
+  test('extraction reads the letter date from the text', function () {
+    eq(HP.extract(LETTER).letterDate, '2027-01-15');
+  });
+  test('extraction names the state the letter mentions', function () {
+    includes(HP.extract(LETTER).statesNamed, 'KA', 'states');
+  });
+  test('a salary figure is not reported as a fee ask', function () {
+    var x = HP.extract('Annual compensation: Rs 4,20,000. There is no fee at any stage.');
+    eq(x.feeAsks.length, 0);
+  });
+
+  /* --- domain --- */
+  test('an unregistered domain is a fail, not a pass', function () {
+    var r = HP.checkDomain({ domain: 'northwindtech.in', rdap: { state: 'not-found' } });
+    eq(r.status, 'flag');
+    includes([r.headline], 'not registered', 'headline');
+  });
+  test('a domain registered this month is a fail', function () {
+    var r = HP.checkDomain({
+      domain: 'infosyscareers.com',
+      companyName: 'Infosys Limited',
+      rdap: { state: 'ok', registered: '2026-10-06T12:21:01Z', registrar: 'DropCatch.com 1096 LLC', status: [] },
+      txt: ['afternic-verification-ABC'],
+      now: new Date('2026-12-30T00:00:00Z')
+    });
+    eq(r.status, 'flag');
+    includes(r.flags, 'days ago', 'flags');
+    includes(r.flags, 'resale', 'flags');
+  });
+  test('the company name plus a lure word is a fail', function () {
+    var r = HP.checkDomain({
+      domain: 'infosyscareers.com',
+      companyName: 'Infosys Limited',
+      rdap: { state: 'ok', registered: '2015-01-01T00:00:00Z', registrar: 'Example Registrar', status: [] },
+      txt: [],
+      now: new Date('2026-12-30T00:00:00Z')
+    });
+    eq(r.status, 'flag');
+    includes(r.flags, 'careers', 'flags');
+  });
+  test('an old matching domain passes', function () {
+    var r = HP.checkDomain({
+      domain: 'infosys.com',
+      companyName: 'Infosys Limited',
+      rdap: { state: 'ok', registered: '1992-07-17T04:00:00Z', registrar: 'CSC Corporate Domains, Inc.', status: [] },
+      txt: [],
+      now: new Date('2026-12-30T00:00:00Z')
+    });
+    eq(r.status, 'pass');
+    eq(r.flags.length, 0);
+  });
+  test('a domain under a year old is a caution, not a fail', function () {
+    var r = HP.checkDomain({
+      domain: 'kestrel.co.in',
+      companyName: 'Kestrel Logistics LLP',
+      rdap: { state: 'ok', registered: '2026-02-13T10:12:47Z', registrar: '', status: [] },
+      txt: [],
+      now: new Date('2026-12-30T00:00:00Z')
+    });
+    eq(r.status, 'pass');
+    eq(r.cautions.length, 1);
+  });
+  test('a registry that does not answer is not run, not a fail', function () {
+    var r = HP.checkDomain({ domain: 'example.com', rdap: { state: 'error', error: 'timeout' } });
+    eq(r.status, 'not run');
+  });
+
+  /* --- mail --- */
+  test('no SPF and no DMARC is a fail', function () {
+    var r = HP.checkMail({ domain: 'infosyscareers.com', companyName: 'Infosys Limited', dns: { state: 'ok', txt: ['v=spf1 -all'], dmarc: [], mx: [], dkim: { default: 'none' } } });
+    eq(r.status, 'flag');
+    includes(r.flags, 'SPF authorises no server', 'flags');
+    includes(r.flags, 'no DMARC', 'flags');
+    includes(r.flags, 'cannot receive mail', 'flags');
+  });
+  test('a healthy domain passes', function () {
+    var r = HP.checkMail({
+      domain: 'infosys.com', companyName: 'Infosys Limited',
+      dns: { state: 'ok', txt: ['v=spf1 ip4:1.2.3.4 -all'], dmarc: ['v=DMARC1; p=reject;'], mx: ['10 mx1.example.'], dkim: { google: 'found' } }
+    });
+    eq(r.status, 'pass');
+    includes([r.headline], 'publishes SPF', 'headline');
+  });
+  test('a free mailbox claiming to be a company is a fail', function () {
+    var r = HP.checkMail({
+      domain: 'gmail.com', companyName: 'Aarav Talent Partners Pvt Ltd',
+      dns: { state: 'ok', txt: ['v=spf1 redirect=_spf.google.com'], dmarc: ['v=DMARC1; p=none;'], mx: ['10 alt1.gmail-smtp-in.l.google.com.'], dkim: {} }
+    });
+    eq(r.status, 'flag');
+    includes(r.flags, 'free mailbox', 'flags');
+  });
+
+  /* --- letter against itself --- */
+  test('a CIN in a state the letter never mentions is a fail', function () {
+    var text = 'Infosys Limited\nCIN: L85110KA1981PLC013115\nRegistered office: Mumbai, Maharashtra';
+    var r = HP.checkLetter({ text: text, extract: HP.extract(text), domain: '' });
+    eq(r.status, 'flag');
+    includes(r.flags, 'Karnataka', 'flags');
+  });
+  test('a CIN on a letter that calls itself an LLP is a fail', function () {
+    var text = 'Kestrel Logistics LLP\nCIN: U74999MH2019PTC123456\nRegistered office: Pune, Maharashtra';
+    var r = HP.checkLetter({ text: text, extract: HP.extract(text), domain: '' });
+    eq(r.status, 'flag');
+    includes(r.flags, 'LLP', 'flags');
+  });
+  test('a CIN from after the founding year the letter claims is a fail', function () {
+    var text = 'Meridian Systems Private Limited\nCIN: U72200KA2019PTC123456\nServing clients since 2009.\nRegistered office: Bengaluru, Karnataka';
+    var r = HP.checkLetter({ text: text, extract: HP.extract(text), domain: '' });
+    eq(r.status, 'flag');
+    includes(r.flags, 'since 2009', 'flags');
+  });
+  test('a letter with no registration number is not run', function () {
+    var text = 'Aarav Talent Partners Pvt Ltd\nReply to aaravtalentpartners@gmail.com';
+    var r = HP.checkLetter({ text: text, extract: HP.extract(text), domain: 'gmail.com' });
+    eq(r.status, 'not run');
+    ok(r.reason.length > 20, 'expected a reason');
+  });
+  test('a second domain in the letter is compared with the sender', function () {
+    var text = 'Infosys Limited\nCIN: L85110KA1981PLC013115\nRegistered office: Bengaluru, Karnataka\nSee www.infosys.com';
+    var r = HP.checkLetter({ text: text, extract: HP.extract(text), domain: 'infosyscareers.com' });
+    includes(r.flags, 'infosys.com', 'flags');
+  });
+  test('a valid letter with matching numbers passes its row', function () {
+    var text = 'Infosys Limited\nCIN: L85110KA1981PLC013115\nRegistered office: Bengaluru, Karnataka\n15 January 2027\nSee www.infosys.com';
+    var r = HP.checkLetter({ text: text, extract: HP.extract(text), domain: 'infosys.com' });
+    eq(r.status, 'pass');
+  });
+
+  /* --- verdict --- */
+  test('one failure stops the report', function () {
+    var rows = [
+      { status: 'not run' }, { status: 'flag' }, { status: 'pass' }, { status: 'pass' }, { status: 'not run' }, { status: 'not run' }
+    ];
+    var v = HP.verdict(rows);
+    eq(v.level, 'stop');
+    eq(v.flagged, 1);
+  });
+  test('no failure and some skipped is never called safe', function () {
+    var rows = [
+      { status: 'not run' }, { status: 'pass' }, { status: 'pass' }, { status: 'pass' }, { status: 'not run' }, { status: 'not run' }
+    ];
+    var v = HP.verdict(rows);
+    eq(v.level, 'unproven');
+    ok(v.title.indexOf('NOT PROVEN') === 0, 'expected NOT PROVEN');
+    ok(v.title.indexOf('safe') === -1 && v.body.indexOf('does not say the offer is safe') !== -1, 'verdict must refuse the word safe');
+  });
+  test('every row not run is nothing ran', function () {
+    var v = HP.verdict([{ status: 'not run' }, { status: 'not run' }]);
+    eq(v.level, 'unknown');
+  });
+
+  /* --- the whole run --- */
+  test('a full run keeps six rows in the deck order', function () {
+    var r = HP.run(LETTER, {
+      domain: 'infosyscareers.com',
+      rdap: { state: 'ok', registered: '2026-10-06T12:21:01Z', registrar: 'DropCatch.com 1096 LLC', status: [] },
+      dns: { state: 'ok', txt: ['v=spf1 -all'], dmarc: [], mx: [], dkim: {} },
+      now: new Date('2026-12-30T00:00:00Z')
+    });
+    eq(r.rows.length, 6);
+    eq(r.rows.map(function (x) { return x.id; }), ['registry', 'domain', 'mail', 'letter', 'payee', 'history']);
+    eq(r.verdict.level, 'stop');
+  });
+
+  summary.textContent = passed + ' passed, ' + failed + ' failed.';
+  summary.style.color = failed ? 'var(--fail)' : 'var(--pass)';
+  document.title = (failed ? failed + ' failing' : 'all ' + passed + ' passing') + ' · HireProof tests';
+})();
+</script>
+</body>
+</html>
