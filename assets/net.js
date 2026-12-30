@@ -12,7 +12,8 @@
 
   var DOH = 'https://cloudflare-dns.com/dns-query';
   var RDAP = 'https://rdap.org/domain/';
-  var TIMEOUT = 9000;
+  var TIMEOUT = 10000;
+  var RETRIES = 1;
   var DKIM_SELECTORS = ['default', 'google', 'selector1', 'selector2', 'k1', 's1', 'mail', 'dkim'];
   var cache = {};
 
@@ -61,10 +62,8 @@
     }, function () { return []; });
   }
 
-  function rdap(domain) {
-    var key = 'rdap:' + domain;
-    if (cache[key]) return cache[key];
-    var p = timed(RDAP + encodeURIComponent(domain), { headers: { accept: 'application/rdap+json' } })
+  function rdapOnce(domain) {
+    return timed(RDAP + encodeURIComponent(domain), { headers: { accept: 'application/rdap+json' } })
       .then(function (r) {
         if (r.status === 404) return { state: 'not-found' };
         if (!r.ok) throw new Error('registry answered ' + r.status);
@@ -104,6 +103,21 @@
       .catch(function (err) {
         return { state: 'error', error: err && err.name === 'AbortError' ? 'the registry did not answer in time' : String(err.message || err) };
       });
+  }
+
+  /* One retry: a registry that times out once usually answers on the second try,
+     and a false "did not run" is worse than a second request. */
+  function rdap(domain) {
+    var key = 'rdap:' + domain;
+    if (cache[key]) return cache[key];
+    var p = rdapOnce(domain).then(function (first) {
+      if (first.state !== 'error') return first;
+      return new Promise(function (r) { setTimeout(r, 500); }).then(function () {
+        return rdapOnce(domain);
+      }).then(function (second) {
+        return second.state === 'error' ? second : second;
+      });
+    });
     cache[key] = p;
     return p;
   }
