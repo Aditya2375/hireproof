@@ -399,7 +399,8 @@
         }
       });
       if (best) {
-        row.evidence.push({ k: 'Nearest known employer domain', v: best.brand + '.… (' + (best.dist === 0 ? 'exact' : best.dist + ' edits') + ')' });
+        var how = best.extra ? 'the brand plus "' + best.extra + '"' : (best.dist === 0 ? 'exact' : best.dist + ' edit' + (best.dist === 1 ? '' : 's'));
+        row.evidence.push({ k: 'Nearest known employer domain', v: best.brand + '.… (' + how + ')' });
         if (best.dist > 0 || best.extra) {
           flags.push('sits next to ' + best.brand + ' without being it');
         }
