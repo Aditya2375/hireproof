@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HireProof: check a job offer against records, not opinions</title>
+<meta name="description" content="Paste a job or internship offer. HireProof checks the sender's domain, the mail records and the numbers in the letter against public records, then says what it could not check.">
+<meta name="color-scheme" content="light">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300..700;1,6..72,300..600&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2314161a'/%3E%3Cpath d='M9 8h7.5c4 0 6.5 2.3 6.5 5.6 0 2.4-1.3 4.2-3.4 5.1L24 24h-4.6l-3.7-4.9H13V24H9V8zm4 3.4v4.4h3.2c1.7 0 2.7-.8 2.7-2.2 0-1.4-1-2.2-2.7-2.2H13z' fill='%23f7f5f0'/%3E%3C/svg%3E">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the checker</a>
+
+<header class="topbar">
+  <div class="wrap topbar-inner">
+    <a class="brand" href="./">HireProof</a>
+    <nav class="nav" aria-label="Sections">
+      <a href="#how">How it works</a>
+      <a href="#limits">What it cannot do</a>
+      <a href="tests.html">Tests</a>
+      <a class="nav-repo" href="https://github.com/Aditya2375/hireproof">Repository</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+
+  <section class="hero wrap">
+    <p class="eyebrow">OpenVerse '26 <span aria-hidden="true">·</span> Round 3 <span aria-hidden="true">·</span> Team Do You Care</p>
+    <h1>A job offer is a set of claims.</h1>
+    <p class="lede">HireProof checks those claims against records instead of asking a model what it thinks. This build runs three of the six checks and tells you plainly which three it could not run.</p>
+  </section>
+
+  <section class="checker wrap" id="checker" aria-labelledby="checker-title">
+    <h2 class="visually-hidden" id="checker-title">Check an offer</h2>
+
+    <div class="tabs" role="tablist" aria-label="How to give HireProof the letter">
+      <button class="tab is-active" id="tab-paste" role="tab" aria-selected="true" aria-controls="panel-paste" type="button">Paste the letter</button>
+      <button class="tab" id="tab-pdf" role="tab" aria-selected="false" aria-controls="panel-pdf" type="button">Upload a PDF</button>
+    </div>
+
+    <div class="panel" id="panel-paste" role="tabpanel" aria-labelledby="tab-paste">
+      <label class="field-label" for="letter">The offer letter, the recruiter's message, or both</label>
+      <textarea id="letter" name="letter" rows="12" spellcheck="false" placeholder="Paste the text of the offer. The letterhead, the CIN or GSTIN, the email address, the payment ask, the signature block. The more of it you paste, the more there is to check."></textarea>
+      <div class="field-meta">
+        <span id="counter">0 characters</span>
+        <button class="link-button" id="clear" type="button">Clear</button>
+      </div>
+    </div>
+
+    <div class="panel" id="panel-pdf" role="tabpanel" aria-labelledby="tab-pdf" hidden>
+      <div class="drop" id="drop">
+        <p class="drop-title">Drop the offer letter here</p>
+        <p class="drop-sub">or <button class="link-button" id="pick" type="button">choose a PDF</button></p>
+        <input type="file" id="file" accept="application/pdf,.pdf" hidden>
+        <p class="drop-note">The text is read inside this tab. Scanned pages carry no text layer, so photograph-free PDFs only. If reading fails, paste the text instead.</p>
+      </div>
+      <p class="drop-status" id="pdf-status" role="status"></p>
+    </div>
+
+    <div class="run">
+      <button class="button primary" id="run" type="button">Run the checks</button>
+      <div class="samples">
+        <span class="samples-label">Or try a sample</span>
+        <div class="chips" id="chips"></div>
+      </div>
+    </div>
+
+    <p class="privacy">The letter stays in this tab. Only the sender's domain and the DNS names built from it leave the browser, to the domain registry and to a public DNS resolver. No account, no upload, no analytics.</p>
+  </section>
+
+  <section class="results wrap" id="results" hidden>
+    <div class="verdict" id="verdict" role="status" aria-live="polite">
+      <p class="verdict-kicker" id="verdict-kicker"></p>
+      <h2 class="verdict-title" id="verdict-title"></h2>
+      <p class="verdict-body" id="verdict-body"></p>
+      <ul class="verdict-counts" id="verdict-counts"></ul>
+    </div>
+
+    <h2 class="section-title" id="ledger-title">The six checks</h2>
+    <p class="section-sub">Each row is one check. Open a row to see the value it returned and what it still cannot prove.</p>
+    <ol class="ledger" id="ledger" aria-labelledby="ledger-title"></ol>
+
+    <div class="claims" id="claims" hidden>
+      <h2 class="section-title">What the letter asks for</h2>
+      <p class="section-sub">Read off the text you pasted. These are quotes, not findings.</p>
+      <dl class="claims-list" id="claims-list"></dl>
+    </div>
+
+    <div class="next" id="next">
+      <h2 class="section-title">Whatever the report says</h2>
+      <p>Keep the letter, the phone number and the payment reference. Report it at <a href="https://cybercrime.gov.in" rel="noopener noreferrer">cybercrime.gov.in</a> or call <a href="tel:1930">1930</a>, the national cybercrime helpline. A payment made on a UPI handle is worth reporting within a day: the sooner it is reported, the better the chance the transfer is held.</p>
+      <p class="next-rule">HireProof never says an offer is safe. A letter can pass every check here and still be a fraud, and a real letter can fail one. The report is evidence to argue with, not a guarantee.</p>
+    </div>
+
+    <div class="actions">
+      <button class="button" id="copy" type="button">Copy the report</button>
+      <button class="button ghost" id="print" type="button">Print</button>
+      <span class="copy-status" id="copy-status" role="status"></span>
+    </div>
+  </section>
+
+  <section class="wrap prose" id="how">
+    <h2 class="section-title">Three checks run, three do not</h2>
+    <p class="section-sub">The Round 2 deck set out six checks. This build ships the three that answer from public records with no key and no account. The other three are named, with the reason they did not run.</p>
+
+    <table class="grid">
+      <caption class="visually-hidden">The checks in this build and where each answer comes from</caption>
+      <thead>
+        <tr><th scope="col">Check</th><th scope="col">Reads</th><th scope="col">Answer comes from</th><th scope="col">In this build</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <th scope="row">Company and CIN</th>
+          <td>the CIN on the letterhead</td>
+          <td>MCA company master data</td>
+          <td class="no">Not run. The public search is captcha-guarded and has no open API. The CIN is checked for structure instead.</td>
+        </tr>
+        <tr>
+          <th scope="row">Sender domain</th>
+          <td>the email address or site in the letter</td>
+          <td>RDAP registration records, plus a lookalike comparison</td>
+          <td class="yes">Runs</td>
+        </tr>
+        <tr>
+          <th scope="row">Mail authentication</th>
+          <td>the sender's domain</td>
+          <td>SPF, DMARC, MX and DKIM records over DNS</td>
+          <td class="yes">Runs</td>
+        </tr>
+        <tr>
+          <th scope="row">The letter against itself</th>
+          <td>CIN, LLPIN, GSTIN and PAN on the document</td>
+          <td>the structure of those numbers, and their own check digits</td>
+          <td class="yes">Runs</td>
+        </tr>
+        <tr>
+          <th scope="row">Who receives the fee</th>
+          <td>the account number or UPI handle</td>
+          <td>no public record exists of who owns a handle</td>
+          <td class="no">Not run. The handle in the letter is shown to you, and nothing more is claimed about it.</td>
+        </tr>
+        <tr>
+          <th scope="row">Seen before</th>
+          <td>domain, handle, letter template</td>
+          <td>a history table seeded from advisories</td>
+          <td class="no">Not run. The table is empty in this build.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3 class="sub-title">How a row is decided</h3>
+    <ul class="rules">
+      <li><strong>Fail</strong> means a record contradicts the letter: an unregistered or brand-new domain, a domain that cannot receive mail, a CIN whose state or year does not fit, a check digit that does not add up.</li>
+      <li><strong>Pass</strong> means the records this row reads agree with the letter. It never means the offer is real.</li>
+      <li><strong>Not run</strong> means the row could not reach a record. A row that did not run is not a pass, and it is never filled in with a guess.</li>
+    </ul>
+
+    <h3 class="sub-title">Known false alarms</h3>
+    <ul class="rules">
+      <li>An LLP has an LLPIN, not a CIN. A check that only knows CIN would call a real LLP offer fake, so the letter row reads the LLPIN when the letter names an LLP.</li>
+      <li>A new domain can belong to a real new company. A young domain is a caution, not a verdict.</li>
+      <li>A company can sit behind a registrar's privacy service. The registrar name is shown, not judged.</li>
+    </ul>
+  </section>
+
+  <section class="wrap prose" id="limits">
+    <h2 class="section-title">What this build cannot do</h2>
+    <ul class="rules">
+      <li>It does not read the company registry, so it cannot confirm that a CIN belongs to the company that wrote the letter.</li>
+      <li>It does not know who owns a UPI handle or a bank account.</li>
+      <li>It does not read scanned PDFs. There is no OCR here.</li>
+      <li>It does not call or email the company, and it does not judge the tone of the letter.</li>
+      <li>It has no history yet, so it cannot tell you the same letter reached someone else last week.</li>
+    </ul>
+    <p class="source-note">Sources this build reads: RDAP registration data through <a href="https://rdap.org" rel="noopener noreferrer">rdap.org</a>; DNS records through Cloudflare's <a href="https://developers.cloudflare.com/1.1.1.1/encryption/dns-over-https/" rel="noopener noreferrer">DNS over HTTPS</a> endpoint; the CIN, LLPIN, GSTIN and PAN formats from the Ministry of Corporate Affairs and the GST Network; the fraud pattern from the I4C advisory <a href="https://cybercrime.gov.in" rel="noopener noreferrer">TAU/ADV/004</a> of 8 April 2025.</p>
+  </section>
+
+  <footer class="footer wrap">
+    <p>HireProof, built for OpenVerse '26 Round 3 by Aditya Kulkarni, team Do You Care. MIT licence. <a href="https://github.com/Aditya2375/hireproof">Source on GitHub</a>.</p>
+    <p class="footer-small">This is not legal advice and not a background check. It is a set of lookups with their evidence attached.</p>
+  </footer>
+</main>
+
+<script src="assets/checks.js"></script>
+<script src="assets/net.js"></script>
+<script src="assets/samples.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>
