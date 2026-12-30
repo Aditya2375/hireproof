@@ -1,4 +1,4 @@
-/* HireProof — the page.
+/* HireProof: the page.
    An evidence document, not a dashboard: paper, ink, hairlines, one signal colour. */
 
 :root {
@@ -329,6 +329,9 @@ textarea#letter:focus {
 
 .results { margin-bottom: 88px; }
 
+/* the bar is sticky, so anything scrolled to needs room above it */
+.verdict, .results, section[id] { scroll-margin-top: 88px; }
+
 .verdict {
   border: 1px solid var(--rule);
   border-left: 4px solid var(--ink);
@@ -617,6 +620,7 @@ textarea#letter:focus {
 /* ---------- narrow screens ---------- */
 
 @media (max-width: 720px) {
+  .verdict, .results, section[id] { scroll-margin-top: 74px; }
   .wrap { padding: 0 18px; }
   .hero { padding: 56px 18px 32px; }
   .nav { gap: 14px; font-size: 12.5px; }
